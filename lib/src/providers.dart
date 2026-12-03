@@ -4,7 +4,6 @@ import 'capability/capability_service.dart';
 import 'capability/device_capability.dart';
 import 'capability/mlkit_device_capability.dart';
 import 'config/api_key.dart';
-import 'domain/inference_path.dart';
 import 'settings/fallback_settings.dart';
 import 'summarizer/cloud_summarizer.dart';
 import 'summarizer/io_http_post.dart';
@@ -18,12 +17,6 @@ final deviceCapabilityProvider = Provider<DeviceCapability>(
 final capabilityServiceProvider = Provider<CapabilityService>(
   (ref) => DefaultCapabilityService(ref.watch(deviceCapabilityProvider)),
 );
-
-final selectedPathProvider = FutureProvider<InferencePath>((ref) {
-  final service = ref.watch(capabilityServiceProvider);
-  final cloudOptedIn = ref.watch(fallbackSettingsProvider);
-  return service.select(cloudOptedIn: cloudOptedIn);
-});
 
 final onDeviceSummarizerProvider = Provider<Summarizer>(
   (ref) => OnDeviceSummarizer(),

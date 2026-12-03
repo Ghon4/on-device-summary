@@ -5,7 +5,7 @@ One continuous screen recording, no editing, one take. The point is to show that
 ## Before you record
 
 - [ ] Phone has Gemini Nano and the app is installed with `flutter run -d <device-id> --release` (or a debug build).
-- [ ] While online, open the app once. The status reads `On this phone`.
+- [ ] While online, open the app once. The status reads `On this phone`. On a first run the phone may show a "Download the on-device model" card instead. Tap Download, stay connected, and wait for the status to flip to `On this phone`. This is a large one-time download, so do it well before the take and not on camera.
 - [ ] Cloud fallback switch is off.
 - [ ] Do not build with the key file. The cloud path is not part of this demo.
 - [ ] Prepare a paragraph of 4 to 6 sentences on the phone's clipboard. Use plain, non-private text, for example a short work update.
@@ -31,7 +31,8 @@ One continuous screen recording, no editing, one take. The point is to show that
 
 Do not edit or splice. Stop and record again from the top.
 
-- Status says `Not available on this device`: the model is not ready on this phone. Turn airplane mode off, wait for the system model download to finish, reopen the app and check again before re-recording.
+- Status says `Model not downloaded yet` or `Downloading the model`: the model is not on the phone yet. Turn airplane mode off, finish the download from the card, and check that the status reads `On this phone` before re-recording.
+- Status says `Not available on this device`: this phone has no on-device model to offer. Use a different phone.
 - An error with Retry: tap Retry once on camera if it is a one-off. If it repeats, stop and record again.
 
 ## After

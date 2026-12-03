@@ -13,7 +13,18 @@ The status at the top of the screen shows where a summary runs. The choice is ma
 | No | On | Cloud fallback | `Cloud fallback`. The summary is sent to Google's Gemini API. |
 | No | Off | Unsupported | `Not available on this device`. On-device is not available here, and cloud fallback is off. Nothing is sent. |
 
-"Ready" means Android reports both ML Kit GenAI features as `available`. A model that still has to be downloaded, is downloading, or is not offered on the phone counts as not ready.
+"Ready" means Android reports both ML Kit GenAI features as `available`. Only then does a summary run on-device. The other three states still count as not ready for that choice, but the screen treats them differently:
+
+| Model status | What the screen offers |
+| --- | --- |
+| `available` | `On this phone`. Summarize works. |
+| `downloadable` | A "Download the on-device model" card with a Download button. The banner says `Model not downloaded yet` (unless the cloud switch is on, then it says `Cloud fallback`). |
+| `downloading` | The same card shows progress, and Summarize is disabled. The status is re-read every couple of seconds while the screen is in front, and the banner flips to `On this phone` by itself when the model is ready. |
+| `unavailable` | The phone has no on-device model to offer. `Not available on this device`, unchanged. |
+
+A successful download turns a downloadable phone into an on-device one. It does not change the decision order above.
+
+If the phone is offline, the card says so and does not start a download. One tap starts one download attempt for both features (summarization and the prompt model). If it fails, the card shows an error with a Retry button. Nothing is retried in the background.
 
 ## Architecture
 
@@ -34,7 +45,7 @@ flowchart TD
   ctrl -->|path is unsupported| blocked
 ```
 
-- `lib/src/capability` asks the platform whether the model is ready.
+- `lib/src/capability` asks the platform for the model status (available, downloadable, downloading or unavailable), starts the download, and keeps the status fresh while a download runs.
 - `lib/src/summarizer` holds the two summarizers and the controller that runs one summary at a time.
 - `lib/src/providers.dart` wires them together. `httpPostProvider` is the only place the app can send anything over the network.
 - `android/.../GenAiChannel.kt` answers the `ondevice_ai/genai` channel using the ML Kit GenAI summarization and text generation libraries. The summary is one English bullet. The category comes from the text generation model, asked for one word from the fixed set. If the category call fails, the summary is still shown and the category is `other`.
@@ -46,6 +57,7 @@ On the on-device path nothing is sent over the network:
 - The on-device summarizer only talks to a platform channel. It has no HTTP client.
 - The cloud summarizer is read only when the chosen path is cloud. The provider that builds it refuses to build while the switch is off, so a stray read cannot produce an object that can send.
 - The cloud switch starts off on every launch and is not saved.
+- The model download is started through the ML Kit GenAI download calls and carried out by the system. The app adds no HTTP code for it. The only extra platform call is a local check of whether the phone has a network, which needs the `ACCESS_NETWORK_STATE` permission and sends nothing.
 
 `test/offline_path_test.dart` checks all of this: with the switch off, or on-device working, the cloud summarizer is never built and no request is made.
 
@@ -91,7 +103,7 @@ Use a phone where the status reads `On this phone` while online.
 5. Paste a few sentences and tap Summarize. A summary and a category chip appear.
 6. Optional: run `adb shell dumpsys connectivity` before and after to confirm there is no active network, or watch the phone's data-usage counter for the app stay at zero.
 
-If step 4 shows `Not available on this device` instead, the model was not ready on this phone. Turn airplane mode off, wait for the system to finish the model download, and try again.
+If step 1 shows a "Download the on-device model" card instead, tap Download with a connection and wait until the status reads `On this phone`. If step 4 shows `Not available on this device`, this phone has no on-device model to offer.
 
 For a 60-second recording of this check, see [docs/demo.md](docs/demo.md).
 
@@ -114,7 +126,7 @@ Cloud fallback (Gemini free tier):
 ## Known limits
 
 - **Device support.** Android only. Needs a phone with AICore and Gemini Nano. Other platforms report not supported.
-- **Model availability.** Only a model already `available` counts. This app does not start the model download, so a phone that still needs it shows the unsupported message until the system finishes the download. Both the summarization and the text generation features must be ready.
+- **Model availability.** Only a model already `available` runs a summary. A phone that supports the model but does not have it yet (`downloadable`) offers the download in the app: one tap starts the system download for both features, and the screen follows it until the model is ready. The download is large, needs a connection, and is done by Android through ML Kit, not by this app. A phone with no on-device model at all (`unavailable`) still shows the unsupported message. Both the summarization and the text generation features must be ready.
 - **Fallback behaviour.** The cloud path is used only when on-device is not ready and the switch is on. It never overrides a working on-device path. If you are offline on a phone without the model, the cloud call fails with a connection message, and nothing is retried in the background.
 - **Input.** English only. Very long text may be truncated or refused by the model, and the app does not split it.
 - **Categories.** One of work, personal, idea or other. Anything the model returns outside that set becomes `other`. Parsing tolerates case, quotes and extra words.
@@ -126,6 +138,7 @@ Cloud fallback (Gemini free tier):
 The screen follows the phone's light or dark theme.
 
 - Idle: a text box with the hint "Paste a note to summarize", and a Summarize button that stays disabled until there is text. The status at the top names where a summary would run. Under it, the cloud fallback row reads "Off: text never leaves this phone. On: text is sent to Google's Gemini API."
+- Download: when the model is not on the phone yet, a card between the status and the cloud row. It offers the download, says so when the phone is offline, shows progress while downloading (Summarize is disabled), confirms when done, and shows an error with Retry if the download fails.
 - Loading: a card labeled "Summarizing" with a progress bar.
 - Result: a card with the summary and a category chip. The card fades and slides in. Tapping Summarize also gives a short haptic tap.
 - Error: the same card treatment, with the message and a Retry button that runs the same text again.

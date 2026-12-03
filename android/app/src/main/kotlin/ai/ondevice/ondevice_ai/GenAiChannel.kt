@@ -1,9 +1,13 @@
 package ai.ondevice.ondevice_ai
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import androidx.core.content.ContextCompat
 import com.google.common.util.concurrent.ListenableFuture
+import com.google.mlkit.genai.common.DownloadCallback
 import com.google.mlkit.genai.common.FeatureStatus
+import com.google.mlkit.genai.common.GenAiException
 import com.google.mlkit.genai.prompt.Generation
 import com.google.mlkit.genai.prompt.GenerativeModel
 import com.google.mlkit.genai.prompt.java.GenerativeModelFutures
@@ -21,6 +25,12 @@ import java.util.concurrent.Executor
  *
  * `status` answers one of available, downloadable, downloading or
  * unavailable for the two ML Kit features the app needs.
+ * `online` answers whether the phone has a network a download could use.
+ * `download` starts the system download of both features through ML Kit and
+ * answers when both have finished, or with a `download_failed` error. While
+ * it runs, it sends `downloadProgress` (a fraction from 0 to 1, or null while
+ * the size is unknown) back to Dart. The app opens no connection for this;
+ * the download is done by the system.
  * `summarize` takes `{text}` and answers `{summary, category}`, where the
  * summary comes from the summarization feature and the category from the
  * prompt model. All inference runs on the phone.
@@ -31,14 +41,18 @@ class GenAiChannel(
 ) : MethodChannel.MethodCallHandler {
 
     private val executor: Executor = ContextCompat.getMainExecutor(context)
+    private val channel = MethodChannel(messenger, CHANNEL)
+    private var downloadRunning = false
 
     init {
-        MethodChannel(messenger, CHANNEL).setMethodCallHandler(this)
+        channel.setMethodCallHandler(this)
     }
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
             "status" -> status(result)
+            "online" -> result.success(isOnline())
+            "download" -> download(result)
             "summarize" -> {
                 val text = call.argument<String>("text")
                 if (text.isNullOrBlank()) {
@@ -94,6 +108,134 @@ class GenAiChannel(
             all.any { it == FeatureStatus.DOWNLOADABLE } -> "downloadable"
             all.all { it == FeatureStatus.AVAILABLE } -> "available"
             else -> "unavailable"
+        }
+    }
+
+    private fun isOnline(): Boolean {
+        val manager = context.getSystemService(Context.CONNECTIVITY_SERVICE)
+            as? ConnectivityManager ?: return true
+        val network = manager.activeNetwork ?: return false
+        val capabilities = manager.getNetworkCapabilities(network) ?: return false
+        return capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    }
+
+    /**
+     * Starts the download of every feature that is not ready yet and replies
+     * once all of them have finished. Called from one tap, runs once, and
+     * never retries on its own.
+     */
+    private fun download(result: MethodChannel.Result) {
+        if (downloadRunning) {
+            result.error("download_failed", "A download is already running.", null)
+            return
+        }
+        val summarizer: Summarizer
+        val model: GenerativeModel
+        try {
+            summarizer = newSummarizer()
+            model = Generation.getClient()
+        } catch (e: Exception) {
+            result.error("download_failed", "On-device model is not available.", null)
+            return
+        }
+        val prompt = GenerativeModelFutures.from(model)
+        downloadRunning = true
+
+        fun fail() {
+            downloadRunning = false
+            close(summarizer, model)
+            result.error("download_failed", "The model download did not finish.", null)
+        }
+
+        whenDone(summarizer.checkFeatureStatus(), onError = { fail() }) { summaryStatus ->
+            whenDone(prompt.checkStatus(), onError = { fail() }) { promptStatus ->
+                val needed = mutableListOf<(DownloadCallback) -> Unit>()
+                for ((status, start) in listOf<Pair<Int, (DownloadCallback) -> Unit>>(
+                    summaryStatus to { cb -> summarizer.downloadFeature(cb) },
+                    promptStatus to { cb -> prompt.download(cb) },
+                )) {
+                    if (status == FeatureStatus.UNAVAILABLE) {
+                        fail()
+                        return@whenDone
+                    }
+                    if (status != FeatureStatus.AVAILABLE) needed.add(start)
+                }
+                if (needed.isEmpty()) {
+                    downloadRunning = false
+                    close(summarizer, model)
+                    result.success(null)
+                    return@whenDone
+                }
+                val tracker = DownloadTracker(
+                    count = needed.size,
+                    onProgress = { fraction -> channel.invokeMethod("downloadProgress", fraction) },
+                    onFinished = { failed ->
+                        if (failed) {
+                            fail()
+                        } else {
+                            downloadRunning = false
+                            close(summarizer, model)
+                            result.success(null)
+                        }
+                    },
+                )
+                needed.forEachIndexed { index, start -> start(tracker.callback(index)) }
+            }
+        }
+    }
+
+    /**
+     * Folds the callbacks of several downloads into one fraction and one
+     * finish. Every event is moved to the main thread first, so this class
+     * needs no locking.
+     */
+    private inner class DownloadTracker(
+        count: Int,
+        private val onProgress: (Double?) -> Unit,
+        private val onFinished: (failed: Boolean) -> Unit,
+    ) {
+        private val total = LongArray(count)
+        private val received = LongArray(count)
+        private var remaining = count
+        private var anyFailed = false
+
+        fun callback(index: Int): DownloadCallback = object : DownloadCallback {
+            override fun onDownloadStarted(bytesToDownload: Long) {
+                executor.execute {
+                    total[index] = bytesToDownload
+                    report()
+                }
+            }
+
+            override fun onDownloadProgress(totalBytesDownloaded: Long) {
+                executor.execute {
+                    received[index] = totalBytesDownloaded
+                    report()
+                }
+            }
+
+            override fun onDownloadCompleted() {
+                executor.execute { finish(failed = false) }
+            }
+
+            override fun onDownloadFailed(e: GenAiException) {
+                executor.execute { finish(failed = true) }
+            }
+        }
+
+        private fun report() {
+            val sum = total.sum()
+            if (total.all { it > 0 } && sum > 0) {
+                onProgress((received.sum().toDouble() / sum).coerceIn(0.0, 1.0))
+            } else {
+                onProgress(null)
+            }
+        }
+
+        private fun finish(failed: Boolean) {
+            if (failed) anyFailed = true
+            remaining -= 1
+            if (remaining == 0) onFinished(anyFailed)
         }
     }
 

@@ -2,9 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../capability/on_device_model.dart';
 import '../domain/inference_path.dart';
+import '../domain/on_device_status.dart';
 import '../domain/summary_result.dart';
-import '../providers.dart';
 import '../settings/fallback_settings.dart';
 import '../summarizer/summary_controller.dart';
 import '../summarizer/summary_state.dart';
@@ -20,20 +21,50 @@ class HomeScreen extends ConsumerStatefulWidget {
   ConsumerState<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends ConsumerState<HomeScreen> {
+class _HomeScreenState extends ConsumerState<HomeScreen>
+    with WidgetsBindingObserver {
   final _controller = TextEditingController();
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _controller.dispose();
     super.dispose();
+  }
+
+  /// The status is only polled while the app is in front.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final status = ref.read(onDeviceStatusProvider.notifier);
+    switch (state) {
+      case AppLifecycleState.paused:
+        status.pause();
+      case AppLifecycleState.resumed:
+        status.resume();
+        ref.read(modelDownloadProvider.notifier).checkConnection();
+      case AppLifecycleState.inactive:
+      case AppLifecycleState.hidden:
+      case AppLifecycleState.detached:
+        break;
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final path = ref.watch(selectedPathProvider);
+    final modelStatus = ref.watch(onDeviceStatusProvider).value;
+    final download = ref.watch(modelDownloadProvider);
     final cloudOptedIn = ref.watch(fallbackSettingsProvider);
     final summary = ref.watch(summaryControllerProvider);
+    final modelBusy =
+        modelStatus == OnDeviceStatus.downloading ||
+        download is DownloadRunning;
     final loading = summary is SummaryLoading;
     final scheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
@@ -45,7 +76,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
         children: [
           path.when(
-            data: (value) => _StatusBanner.forPath(context, value),
+            data: (value) =>
+                value == InferencePath.unsupported &&
+                    (modelStatus == OnDeviceStatus.downloadable ||
+                        modelStatus == OnDeviceStatus.downloading)
+                ? _StatusBanner.forModel(context, modelStatus!)
+                : _StatusBanner.forPath(context, value),
             loading: () => _StatusBanner(
               title: 'Checking this phone',
               detail: 'Looking up where a summary can run.',
@@ -61,6 +97,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               icon: Icons.error_outline,
             ),
           ),
+          _DownloadCard(status: modelStatus, download: download),
           const SizedBox(height: 12),
           Material(
             color: scheme.surfaceContainerLow,
@@ -114,7 +151,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           ListenableBuilder(
             listenable: _controller,
             builder: (context, _) {
-              final canRun = !loading && _controller.text.trim().isNotEmpty;
+              final canRun =
+                  !loading && !modelBusy && _controller.text.trim().isNotEmpty;
               return SizedBox(
                 width: double.infinity,
                 child: FilledButton(
@@ -178,6 +216,18 @@ class _StatusBanner extends StatelessWidget {
     );
   }
 
+  /// Banner for a phone whose model is not downloaded yet.
+  factory _StatusBanner.forModel(BuildContext context, OnDeviceStatus status) {
+    final scheme = Theme.of(context).colorScheme;
+    return _StatusBanner(
+      title: modelStatusTitle(status),
+      detail: modelStatusDetail(status),
+      background: scheme.secondaryContainer,
+      foreground: scheme.onSecondaryContainer,
+      icon: Icons.download_for_offline_outlined,
+    );
+  }
+
   final String title;
   final String detail;
   final Color background;
@@ -227,6 +277,140 @@ class _StatusBanner extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Offers the one-time model download and follows it to the end.
+class _DownloadCard extends ConsumerStatefulWidget {
+  const _DownloadCard({required this.status, required this.download});
+
+  final OnDeviceStatus? status;
+  final ModelDownloadState download;
+
+  @override
+  ConsumerState<_DownloadCard> createState() => _DownloadCardState();
+}
+
+class _DownloadCardState extends ConsumerState<_DownloadCard> {
+  @override
+  void initState() {
+    super.initState();
+    // Say so up front when the phone is offline instead of after a tap.
+    Future.microtask(() {
+      if (mounted) ref.read(modelDownloadProvider.notifier).checkConnection();
+    });
+  }
+
+  void _start() => ref.read(modelDownloadProvider.notifier).start();
+
+  @override
+  Widget build(BuildContext context) {
+    final status = widget.status;
+    final download = widget.download;
+    final notReady =
+        status == OnDeviceStatus.downloadable ||
+        status == OnDeviceStatus.downloading;
+    final done = status == OnDeviceStatus.available && download is DownloadDone;
+    if (!notReady && !done) return const SizedBox.shrink();
+
+    final scheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    final body = textTheme.bodyMedium?.copyWith(height: 1.35);
+
+    final Widget content;
+    if (done) {
+      content = Column(
+        key: const Key('download-done'),
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Model downloaded', style: _cardTitle(textTheme)),
+          const SizedBox(height: 6),
+          Text('Summaries now run on this phone.', style: body),
+        ],
+      );
+    } else if (download is DownloadRunning ||
+        status == OnDeviceStatus.downloading) {
+      final fraction = download is DownloadRunning ? download.fraction : null;
+      content = Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Downloading the model', style: _cardTitle(textTheme)),
+          const SizedBox(height: 6),
+          Text(
+            'Android is downloading it. This can take a few minutes.',
+            style: body,
+          ),
+          const SizedBox(height: 14),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(99),
+            child: LinearProgressIndicator(
+              key: const Key('download-progress'),
+              value: fraction,
+              minHeight: 6,
+              color: scheme.primary,
+              backgroundColor: scheme.surfaceContainerHighest,
+            ),
+          ),
+          if (fraction != null) ...[
+            const SizedBox(height: 8),
+            Text('${(fraction * 100).round()}%', style: body),
+          ],
+        ],
+      );
+    } else {
+      content = Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Download the on-device model', style: _cardTitle(textTheme)),
+          const SizedBox(height: 6),
+          Text(
+            'A large one-time download that Android manages. '
+            'It needs an internet connection.',
+            style: body,
+          ),
+          if (download is DownloadOffline) ...[
+            const SizedBox(height: 10),
+            Text(
+              'You are offline. Connect to the internet, then tap Download.',
+              key: const Key('download-offline'),
+              style: body?.copyWith(color: scheme.error),
+            ),
+          ],
+          if (download is DownloadFailed) ...[
+            const SizedBox(height: 10),
+            Text(
+              download.message,
+              key: const Key('download-error'),
+              style: body?.copyWith(color: scheme.error),
+            ),
+          ],
+          const SizedBox(height: 14),
+          if (download is DownloadFailed)
+            OutlinedButton(
+              key: const Key('download-retry-button'),
+              onPressed: _start,
+              child: const Text('Retry'),
+            )
+          else
+            FilledButton.tonal(
+              key: const Key('download-button'),
+              onPressed: _start,
+              child: const Text('Download'),
+            ),
+        ],
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Card(
+        key: const Key('download-card'),
+        child: Padding(padding: const EdgeInsets.all(20), child: content),
+      ),
+    );
+  }
+
+  TextStyle? _cardTitle(TextTheme textTheme) =>
+      textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600);
 }
 
 class _SummaryArea extends ConsumerWidget {
