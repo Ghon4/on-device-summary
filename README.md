@@ -4,14 +4,14 @@ Paste a note, get a one-line summary and a category (work, personal, idea or oth
 
 ## How it decides
 
-The first line on the screen shows the path that was picked. The choice is made from two facts: whether this phone can run the on-device model right now, and whether the cloud switch is on.
+The status at the top of the screen shows where a summary runs. The choice is made from two facts: whether this phone can run the on-device model right now, and whether the cloud switch is on.
 
 | On-device model ready | Cloud switch | Path | What you see |
 | --- | --- | --- | --- |
-| Yes | Off | On-device | `path: on-device`. Text stays on the phone. |
-| Yes | On | On-device | `path: on-device`. The switch does not override a working phone. |
-| No | On | Cloud fallback | `path: cloud fallback`. Text is sent to the Gemini API. |
-| No | Off | Unsupported | A plain message that nothing can run. Nothing is sent. |
+| Yes | Off | On-device | `On this phone`. The summary runs here. The text never leaves this phone. |
+| Yes | On | On-device | `On this phone`. The switch does not override a working phone. |
+| No | On | Cloud fallback | `Cloud fallback`. The summary is sent to Google's Gemini API. |
+| No | Off | Unsupported | `Not available on this device`. On-device is not available here, and cloud fallback is off. Nothing is sent. |
 
 "Ready" means Android reports both ML Kit GenAI features as `available`. A model that still has to be downloaded, is downloading, or is not offered on the phone counts as not ready.
 
@@ -82,16 +82,16 @@ Without the file the key is empty. If the switch is on and the key is empty, the
 
 ## Check offline mode on a phone
 
-Use a phone where the status line reads `path: on-device` while online.
+Use a phone where the status reads `On this phone` while online.
 
-1. Install and open the app once with a connection. Confirm the first line reads `path: on-device`, and the cloud switch is off.
+1. Install and open the app once with a connection. Confirm the status reads `On this phone`, and the cloud fallback switch is off.
 2. Turn on airplane mode. Turn Wi-Fi off too if it switched itself back on.
 3. Close the app from the recent apps list and open it again.
-4. The first line must still read `path: on-device`.
+4. The status must still read `On this phone`.
 5. Paste a few sentences and tap Summarize. A summary and a category chip appear.
 6. Optional: run `adb shell dumpsys connectivity` before and after to confirm there is no active network, or watch the phone's data-usage counter for the app stay at zero.
 
-If step 4 shows the unsupported message instead, the model was not ready on this phone. Turn airplane mode off, wait for the system to finish the model download, and try again.
+If step 4 shows `Not available on this device` instead, the model was not ready on this phone. Turn airplane mode off, wait for the system to finish the model download, and try again.
 
 For a 60-second recording of this check, see [docs/demo.md](docs/demo.md).
 
@@ -123,8 +123,10 @@ Cloud fallback (Gemini free tier):
 
 ## Screen states
 
-- Idle: a text box and a Summarize button, disabled while the box is empty.
-- Loading: a spinner while a summary runs.
-- Result: a card with the summary and a category chip.
-- Error: a message and a Retry button that runs the same text again.
-- Unavailable: a plain message when no path can run. Nothing is called.
+The screen follows the phone's light or dark theme.
+
+- Idle: a text box with the hint "Paste a note to summarize", and a Summarize button that stays disabled until there is text. The status at the top names where a summary would run. Under it, the cloud fallback row reads "Off: text never leaves this phone. On: text is sent to Google's Gemini API."
+- Loading: a card labeled "Summarizing" with a progress bar.
+- Result: a card with the summary and a category chip. The card fades and slides in. Tapping Summarize also gives a short haptic tap.
+- Error: the same card treatment, with the message and a Retry button that runs the same text again.
+- Unavailable: the same card treatment, with the message and no Retry, when no path can run. Nothing is called.

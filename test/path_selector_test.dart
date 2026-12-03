@@ -48,19 +48,30 @@ void main() {
   });
 
   group('path messages', () {
-    test('on-device path names the on-device decision', () {
-      expect(pathMessage(InferencePath.onDevice), 'path: on-device');
+    test('on-device path names where the summary runs', () {
+      expect(pathStatusTitle(InferencePath.onDevice), 'On this phone');
+      expect(
+        pathStatusDetail(InferencePath.onDevice),
+        'The summary runs here. The text never leaves this phone.',
+      );
     });
 
     test('cloud path names the cloud fallback', () {
-      expect(pathMessage(InferencePath.cloud), 'path: cloud fallback');
+      expect(pathStatusTitle(InferencePath.cloud), 'Cloud fallback');
+      expect(
+        pathStatusDetail(InferencePath.cloud),
+        'The summary is sent to Google\'s Gemini API.',
+      );
     });
 
     test('unsupported path explains that nothing will run', () {
       expect(
-        pathMessage(InferencePath.unsupported),
-        'path: unsupported. On-device GenAI is not available on this device, '
-        'and cloud fallback is off.',
+        pathStatusTitle(InferencePath.unsupported),
+        'Not available on this device',
+      );
+      expect(
+        pathStatusDetail(InferencePath.unsupported),
+        'On-device is not available here, and cloud fallback is off.',
       );
     });
   });
