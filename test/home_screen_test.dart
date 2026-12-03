@@ -262,20 +262,21 @@ void main() {
     expect(cloud.callCount, 0);
   });
 
-  testWidgets('a summarizer that reports itself unavailable shows the message', (
-    tester,
-  ) async {
-    final onDevice = FakeSummarizer(
-      onSummarize: (_) async =>
-          throw const SummarizerUnavailableException('Model not ready.'),
-    );
-    await _pump(tester, onDevice: onDevice);
+  testWidgets(
+    'a summarizer that reports itself unavailable shows the message',
+    (tester) async {
+      final onDevice = FakeSummarizer(
+        onSummarize: (_) async =>
+            throw const SummarizerUnavailableException('Model not ready.'),
+      );
+      await _pump(tester, onDevice: onDevice);
 
-    await _enterAndSummarize(tester, 'a note');
-    await tester.pump();
-    await tester.pump();
+      await _enterAndSummarize(tester, 'a note');
+      await tester.pump();
+      await tester.pump();
 
-    expect(find.byKey(const Key('unavailable-message')), findsOneWidget);
-    expect(find.text('Model not ready.'), findsOneWidget);
-  });
+      expect(find.byKey(const Key('unavailable-message')), findsOneWidget);
+      expect(find.text('Model not ready.'), findsOneWidget);
+    },
+  );
 }

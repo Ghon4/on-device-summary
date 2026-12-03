@@ -18,12 +18,11 @@ class HttpReply {
 }
 
 /// Sends one POST. Kept as a function so tests never open a socket.
-typedef HttpPost =
-    Future<HttpReply> Function(
-      Uri url,
-      Map<String, String> headers,
-      String body,
-    );
+typedef HttpPost = Future<HttpReply> Function(
+  Uri url,
+  Map<String, String> headers,
+  String body,
+);
 
 /// Summarizes by sending the text to the Gemini API.
 ///

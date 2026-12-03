@@ -18,8 +18,10 @@ void main() {
 
     test('finds the label inside a chatty answer', () {
       expect(parseCategory('Category: work'), NoteCategory.work);
-      expect(parseCategory('I would say this is personal.'),
-          NoteCategory.personal);
+      expect(
+        parseCategory('I would say this is personal.'),
+        NoteCategory.personal,
+      );
     });
 
     test('takes the first known label when several appear', () {

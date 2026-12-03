@@ -29,8 +29,21 @@ final onDeviceSummarizerProvider = Provider<Summarizer>(
   (ref) => OnDeviceSummarizer(),
 );
 
-/// Building this does not call anything. The controller only reads it when
-/// the chosen path is the cloud fallback.
-final cloudSummarizerProvider = Provider<Summarizer>(
-  (ref) => CloudSummarizer(apiKey: geminiApiKey, post: ioHttpPost),
-);
+/// The only way the app sends anything over the network.
+final httpPostProvider = Provider<HttpPost>((ref) => ioHttpPost);
+
+/// The no-network guard. The controller only reads this when the chosen path
+/// is the cloud fallback, and this refuses to build while the switch is off,
+/// so the on-device path never has a cloud summarizer, or a way to send,
+/// within reach.
+final cloudSummarizerProvider = Provider<Summarizer>((ref) {
+  if (!ref.watch(fallbackSettingsProvider)) {
+    throw const SummarizerUnavailableException(
+      'Cloud fallback is off, so nothing is sent.',
+    );
+  }
+  return CloudSummarizer(
+    apiKey: geminiApiKey,
+    post: ref.watch(httpPostProvider),
+  );
+});

@@ -1,85 +1,130 @@
 # On-device summary
 
-A single screen that summarizes pasted text and files it under one category (work, personal, idea or other). It decides how to run: on-device, cloud fallback, or unsupported. The cloud path runs only if you turn the switch on.
+Paste a note, get a one-line summary and a category (work, personal, idea or other). On a supported Android phone this runs on the phone itself, with no network, so it works in airplane mode. A cloud fallback exists, but it is off by default and only runs if you turn it on.
 
-## Run
+## How it decides
+
+The first line on the screen shows the path that was picked. The choice is made from two facts: whether this phone can run the on-device model right now, and whether the cloud switch is on.
+
+| On-device model ready | Cloud switch | Path | What you see |
+| --- | --- | --- | --- |
+| Yes | Off | On-device | `path: on-device`. Text stays on the phone. |
+| Yes | On | On-device | `path: on-device`. The switch does not override a working phone. |
+| No | On | Cloud fallback | `path: cloud fallback`. Text is sent to the Gemini API. |
+| No | Off | Unsupported | A plain message that nothing can run. Nothing is sent. |
+
+"Ready" means Android reports both ML Kit GenAI features as `available`. A model that still has to be downloaded, is downloading, or is not offered on the phone counts as not ready.
+
+## Architecture
+
+```mermaid
+flowchart TD
+  ui[Home screen] --> ctrl[Summary controller]
+  ctrl --> cap[Capability service]
+  cap --> probe[ML Kit status probe]
+  probe --> chan[Platform channel ondevice_ai/genai]
+  chan --> kotlin[GenAiChannel.kt]
+  kotlin --> nano[On-device model, Gemini Nano via AICore]
+  ctrl -->|path is on-device| od[On-device summarizer]
+  od --> chan
+  ctrl -->|path is cloud, switch on| guard{Cloud guard}
+  guard -->|switch on| cloud[Cloud summarizer]
+  guard -->|switch off| blocked[Unavailable message]
+  cloud --> http[HTTP POST to Gemini API]
+  ctrl -->|path is unsupported| blocked
+```
+
+- `lib/src/capability` asks the platform whether the model is ready.
+- `lib/src/summarizer` holds the two summarizers and the controller that runs one summary at a time.
+- `lib/src/providers.dart` wires them together. `httpPostProvider` is the only place the app can send anything over the network.
+- `android/.../GenAiChannel.kt` answers the `ondevice_ai/genai` channel using the ML Kit GenAI summarization and text generation libraries. The summary is one English bullet. The category comes from the text generation model, asked for one word from the fixed set. If the category call fails, the summary is still shown and the category is `other`.
+
+### The no-network guarantee
+
+On the on-device path nothing is sent over the network:
+
+- The on-device summarizer only talks to a platform channel. It has no HTTP client.
+- The cloud summarizer is read only when the chosen path is cloud. The provider that builds it refuses to build while the switch is off, so a stray read cannot produce an object that can send.
+- The cloud switch starts off on every launch and is not saved.
+
+`test/offline_path_test.dart` checks all of this: with the switch off, or on-device working, the cloud summarizer is never built and no request is made.
+
+## Setup
+
+You need the Flutter SDK (Dart 3.13 or newer) and, to run the on-device path, an Android phone with Gemini Nano (see known limits).
 
 ```
 flutter pub get
 flutter test
-flutter run
+flutter analyze
+flutter run -d <device-id>
 ```
 
-`flutter run` asks for a device. On this machine, `flutter run -d windows` opens the desktop window.
+`flutter devices` lists device ids. The app builds with Android minSdk 26 and compile and target SDK 36.
 
-The first line on the screen is the decision. Cloud fallback starts off and lives only in memory, so a fresh start is off again. With the switch off, nothing leaves the phone.
+On a computer or a phone without the on-device model the app still runs and shows the unsupported message. For example, `flutter run -d windows` opens the desktop window.
 
-## Cloud key
+### Optional: cloud fallback key
 
-The cloud fallback reads its key from a local file that git ignores:
+The cloud path needs a free-tier Gemini API key. The key is read from a local file that git ignores:
 
 ```
 copy config\gemini.local.json.example config\gemini.local.json
 ```
 
-Put your free-tier Gemini key in `GEMINI_API_KEY`, then run:
+Put the key in `GEMINI_API_KEY`, then run:
 
 ```
-flutter run -d <device> --dart-define-from-file=config/gemini.local.json
+flutter run -d <device-id> --dart-define-from-file=config/gemini.local.json
 ```
 
-Without the file the key is empty. If the switch is on and the key is empty, the screen says so instead of calling anything. The key goes out in a request header and is never logged. The model name is one constant in `lib/src/summarizer/cloud_summarizer.dart`.
+Without the file the key is empty. If the switch is on and the key is empty, the screen says so and sends nothing. The key goes out in a request header and is never logged. The model name is one constant in `lib/src/summarizer/cloud_summarizer.dart`.
+
+## Check offline mode on a phone
+
+Use a phone where the status line reads `path: on-device` while online.
+
+1. Install and open the app once with a connection. Confirm the first line reads `path: on-device`, and the cloud switch is off.
+2. Turn on airplane mode. Turn Wi-Fi off too if it switched itself back on.
+3. Close the app from the recent apps list and open it again.
+4. The first line must still read `path: on-device`.
+5. Paste a few sentences and tap Summarize. A summary and a category chip appear.
+6. Optional: run `adb shell dumpsys connectivity` before and after to confirm there is no active network, or watch the phone's data-usage counter for the app stay at zero.
+
+If step 4 shows the unsupported message instead, the model was not ready on this phone. Turn airplane mode off, wait for the system to finish the model download, and try again.
+
+For a 60-second recording of this check, see [docs/demo.md](docs/demo.md).
+
+## Tradeoffs
+
+On-device:
+
+- The text never leaves the phone. No account, no key, no connection needed once the model is on the phone.
+- It costs nothing per use and works in airplane mode.
+- It only runs on phones that have Google's on-device model, which today means recent flagship phones. The model is a multi-gigabyte system download managed by Android, not by this app.
+- The model is small. It handles short and medium text and gives short, plain summaries. Quality is below a large cloud model.
+
+Cloud fallback (Gemini free tier):
+
+- Works on any phone with a connection, with a larger model and longer input.
+- The text is sent to Google. On the free tier, Google may use the content to improve its products, so do not paste anything private. That is why the path is opt-in and off by default.
+- Free-tier request limits apply, and it needs a connection.
+- The key is compiled into the build and can be extracted from a shipped app. That is fine for a personal demo, not for a public app. A real product would put a small server in front of it.
+
+## Known limits
+
+- **Device support.** Android only. Needs a phone with AICore and Gemini Nano. Other platforms report not supported.
+- **Model availability.** Only a model already `available` counts. This app does not start the model download, so a phone that still needs it shows the unsupported message until the system finishes the download. Both the summarization and the text generation features must be ready.
+- **Fallback behaviour.** The cloud path is used only when on-device is not ready and the switch is on. It never overrides a working on-device path. If you are offline on a phone without the model, the cloud call fails with a connection message, and nothing is retried in the background.
+- **Input.** English only. Very long text may be truncated or refused by the model, and the app does not split it.
+- **Categories.** One of work, personal, idea or other. Anything the model returns outside that set becomes `other`. Parsing tolerates case, quotes and extra words.
+- **Persistence.** Nothing is saved. The switch, the text and the results are lost when the app closes.
+- **Beta libraries.** The ML Kit GenAI libraries are pre-release, and their behaviour can change between versions.
 
 ## Screen states
 
-- Idle: text box and a Summarize button, disabled while the box is empty.
+- Idle: a text box and a Summarize button, disabled while the box is empty.
 - Loading: a spinner while a summary runs.
 - Result: a card with the summary and a category chip.
 - Error: a message and a Retry button that runs the same text again.
 - Unavailable: a plain message when no path can run. Nothing is called.
-
-The category is requested from a fixed set. The answer is parsed defensively (case, quotes and extra words are tolerated), and anything unrecognized becomes `other`.
-
-## Privacy and size: on-device against a backend
-
-On-device:
-
-- The text never leaves the phone. No account, no key, no network needed once the model is on the phone.
-- It is free per use and works in airplane mode.
-- It only runs on phones that have Google's on-device model (Gemini Nano through Android's AICore), which today means recent flagship phones. The model is a large system download, a few gigabytes, shared by apps and managed by the system, not by this app.
-- The model is small. It handles short and medium text and gives short, plain summaries. Long input is truncated or refused, and quality is below a large cloud model.
-
-Cloud (Gemini free tier):
-
-- Works on any phone with a connection, with a much larger model and longer input.
-- Your text is sent to Google. On the free tier, Google may use the content to improve its products, so do not paste anything private. That is why this path is opt-in and off by default.
-- Free-tier limits apply (requests per minute and per day), and it needs a connection.
-- The key lives in the app build. A key shipped to many users can be extracted, so this is fine for a personal demo and not for a public app. A real product would put a small backend in front of it.
-
-The app prefers on-device whenever it is available, even with the switch on.
-
-## How on-device works
-
-Android code in `GenAiChannel.kt` answers the platform channel `ondevice_ai/genai` using the ML Kit GenAI libraries (`genai-summarization` and `genai-prompt`). The summary is one English bullet from the summarization feature. The category comes from the prompt model, which is asked for one word from the fixed set. If the category call fails, the summary is still shown and the category is `other`.
-
-The capability probe asks for the status of both features. Only `available` counts as supported. If the model still has to be downloaded, is downloading, or is not offered on the phone, the probe says not supported and the app follows the usual order: cloud if the switch is on, otherwise the unavailable message. Downloading the model from inside the app is not built.
-
-Only Android has this code. Other platforms report not supported.
-
-## Decision
-
-Checked in this order:
-
-| Order | What is checked | What happens |
-| --- | --- | --- |
-| 1 | On-device GenAI. The capability service asks whether this device supports ML Kit GenAI. | If yes, the path is on-device. A cloud opt-in does not override a supported device. |
-| 2 | Cloud opt-in, only when step 1 said no. The switch starts off. | If the switch is on, the path is cloud fallback. This step does not call the cloud. |
-| 3 | Neither of the above. | The path is unsupported. The screen shows a clear message. The app does not crash. |
-
-Unsupported message:
-
-`path: unsupported. On-device GenAI is not available on this device, and cloud fallback is off.`
-
-The other lines are `path: on-device` and `path: cloud fallback`.
-
-Tests cover all three outcomes with a fake probe, and `flutter test` does not load a model or open a socket.

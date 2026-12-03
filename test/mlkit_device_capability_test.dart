@@ -35,20 +35,28 @@ void main() {
     expect(await MlkitDeviceCapability().supportsOnDeviceGenAi(), isTrue);
   });
 
-  test('does not report support while the model is missing or loading', () async {
-    for (final status in ['unavailable', 'downloadable', 'downloading']) {
-      mock((call) async => status);
+  test(
+    'does not report support while the model is missing or loading',
+    () async {
+      for (final status in ['unavailable', 'downloadable', 'downloading']) {
+        mock((call) async => status);
 
-      expect(
-        await MlkitDeviceCapability().supportsOnDeviceGenAi(),
-        isFalse,
-        reason: status,
-      );
-    }
-  });
+        expect(
+          await MlkitDeviceCapability().supportsOnDeviceGenAi(),
+          isFalse,
+          reason: status,
+        );
+      }
+    },
+  );
 
   test('an unknown or malformed reply is not support', () async {
-    for (final reply in <Object?>['banana', null, 42, {'a': 1}]) {
+    for (final reply in <Object?>[
+      'banana',
+      null,
+      42,
+      {'a': 1},
+    ]) {
       mock((call) async => reply);
 
       expect(

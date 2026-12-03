@@ -47,7 +47,9 @@ class OnDeviceSummarizer implements Summarizer {
     }
     final summary = reply['summary'];
     if (summary is! String || summary.trim().isEmpty) {
-      throw const SummarizerException('The on-device model returned no summary.');
+      throw const SummarizerException(
+        'The on-device model returned no summary.',
+      );
     }
     final category = reply['category'];
     return SummaryResult(

@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show ProviderException;
 
 import '../domain/inference_path.dart';
 import '../providers.dart';
@@ -41,6 +42,15 @@ class SummaryController extends Notifier<SummaryState> {
       }
     } on SummarizerUnavailableException catch (e) {
       next = SummaryUnavailable(e.message);
+    } on ProviderException catch (e) {
+      // The cloud guard refused to build while the switch was off.
+      final cause = e.exception;
+      next = cause is SummarizerUnavailableException
+          ? SummaryUnavailable(cause.message)
+          : SummaryFailure(
+              message: 'Something went wrong. Try again.',
+              text: input,
+            );
     } on SummarizerException catch (e) {
       next = SummaryFailure(message: e.message, text: input);
     } catch (_) {

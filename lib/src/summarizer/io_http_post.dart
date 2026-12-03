@@ -10,15 +10,12 @@ Future<HttpReply> ioHttpPost(
   Map<String, String> headers,
   String body,
 ) async {
-  final client = HttpClient()
-    ..connectionTimeout = const Duration(seconds: 15);
+  final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
   try {
     final request = await client.postUrl(url);
     headers.forEach(request.headers.set);
     request.add(utf8.encode(body));
-    final response = await request.close().timeout(
-      const Duration(seconds: 45),
-    );
+    final response = await request.close().timeout(const Duration(seconds: 45));
     final text = await response
         .transform(utf8.decoder)
         .join()
