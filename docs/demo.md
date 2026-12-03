@@ -33,7 +33,7 @@ Do not edit or splice. Stop and record again from the top.
 
 - Status says `Model not downloaded yet` or `Downloading the model`: the model is not on the phone yet. Turn airplane mode off, finish the download from the card, and check that the status reads `On this phone` before re-recording.
 - Status says `Not available on this device`: this phone has no on-device model to offer. Use a different phone.
-- An error with Retry: tap Retry once on camera if it is a one-off. If it repeats, stop and record again.
+- An error with Retry: a 503 retries once on its own. If the card is still there, tap Retry once on camera if it is a one-off. If it repeats, stop and record again.
 
 ## After
 

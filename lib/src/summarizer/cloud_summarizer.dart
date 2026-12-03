@@ -9,6 +9,9 @@ import 'summarizer.dart';
 /// Gemini model used by the cloud fallback. Change it here only.
 const geminiModel = 'gemini-3.8-flash';
 
+/// Wait before the single retry of an overloaded (HTTP 503) reply.
+const cloudRetryDelay = Duration(seconds: 3);
+
 /// Status and body of an HTTP reply.
 class HttpReply {
   const HttpReply(this.statusCode, this.body);
@@ -34,14 +37,19 @@ class CloudSummarizer implements Summarizer {
     required this._apiKey,
     required this._post,
     this._model = geminiModel,
+    this._retryDelay = cloudRetryDelay,
   });
 
   final String _apiKey;
   final HttpPost _post;
   final String _model;
+  final Duration _retryDelay;
 
   @override
-  Future<SummaryResult> summarize(String text) async {
+  Future<SummaryResult> summarize(
+    String text, {
+    void Function()? onRetrying,
+  }) async {
     if (_apiKey.trim().isEmpty) {
       throw const SummarizerUnavailableException(
         'Cloud fallback is on, but no API key is set. Add one to '
@@ -66,37 +74,49 @@ class CloudSummarizer implements Summarizer {
         'temperature': 0.2,
       },
     });
+    final headers = {
+      'content-type': 'application/json',
+      'x-goog-api-key': _apiKey,
+    };
 
-    final HttpReply reply;
-    try {
-      reply = await _post(url, {
-        'content-type': 'application/json',
-        'x-goog-api-key': _apiKey,
-      }, body);
-    } on SocketException {
-      throw const SummarizerException(
-        'Could not reach the cloud service. Check the connection.',
-      );
-    } on HttpException {
-      throw const SummarizerException(
-        'Could not reach the cloud service. Check the connection.',
-      );
-    } on TimeoutException {
-      throw const SummarizerException('The cloud service took too long.');
+    // One tap gets the first try plus one retry, and only when the reply
+    // is 503. The wait is awaited here, so it ends with this call.
+    HttpReply? reply;
+    for (var attempt = 0; attempt < 2; attempt++) {
+      try {
+        reply = await _post(url, headers, body);
+      } on SocketException {
+        throw const SummarizerException(
+          'Could not reach the cloud service. Check the connection.',
+        );
+      } on HttpException {
+        throw const SummarizerException(
+          'Could not reach the cloud service. Check the connection.',
+        );
+      } on TimeoutException {
+        throw const SummarizerException('The cloud service took too long.');
+      }
+      final overloaded = reply.statusCode == 503 && attempt == 0;
+      if (!overloaded) break;
+      onRetrying?.call();
+      if (_retryDelay > Duration.zero) {
+        await Future<void>.delayed(_retryDelay);
+      }
     }
 
-    if (reply.statusCode == 429) {
+    final settled = reply!;
+    if (settled.statusCode == 429) {
       throw const SummarizerException(
         'The free tier limit was reached. Try again in a minute.',
       );
     }
-    if (reply.statusCode != 200) {
+    if (settled.statusCode != 200) {
       throw SummarizerException(
-        'The cloud service returned an error (status ${reply.statusCode}).',
+        'The cloud service returned an error (status ${settled.statusCode}).',
       );
     }
 
-    return _parse(reply.body);
+    return _parse(settled.body);
   }
 
   String _prompt(String text) =>

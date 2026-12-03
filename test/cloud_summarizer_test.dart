@@ -142,7 +142,76 @@ void main() {
           ),
         ),
       );
+      expect(recorder.calls, 1);
     });
+
+    test('retries a 503 once and returns the summary', () async {
+      final replies = <HttpReply>[
+        const HttpReply(503, 'unavailable'),
+        HttpReply(
+          200,
+          _geminiBody('{"summary":"Ship the report.","category":"work"}'),
+        ),
+      ];
+      var calls = 0;
+      final summarizer = CloudSummarizer(
+        apiKey: _fakeKey,
+        retryDelay: Duration.zero,
+        post: (url, headers, body) async => replies[calls++],
+      );
+
+      final result = await summarizer.summarize('note');
+
+      expect(calls, 2);
+      expect(result.summary, 'Ship the report.');
+      expect(result.category, NoteCategory.work);
+    });
+
+    test('a second 503 is an error after exactly two calls', () async {
+      var calls = 0;
+      final summarizer = CloudSummarizer(
+        apiKey: _fakeKey,
+        retryDelay: Duration.zero,
+        post: (url, headers, body) async {
+          calls++;
+          return const HttpReply(503, 'unavailable');
+        },
+      );
+
+      await expectLater(
+        summarizer.summarize('note'),
+        throwsA(
+          isA<SummarizerException>().having(
+            (e) => e.message,
+            'message',
+            contains('503'),
+          ),
+        ),
+      );
+      expect(calls, 2);
+    });
+
+    test(
+      'a 400, 401, 403, 404 or 429 is an error after exactly one call',
+      () async {
+        for (final status in [400, 401, 403, 404, 429]) {
+          var calls = 0;
+          final summarizer = CloudSummarizer(
+            apiKey: _fakeKey,
+            post: (url, headers, body) async {
+              calls++;
+              return HttpReply(status, '{}');
+            },
+          );
+
+          await expectLater(
+            summarizer.summarize('note'),
+            throwsA(isA<SummarizerException>()),
+          );
+          expect(calls, 1, reason: 'status $status');
+        }
+      },
+    );
 
     test('a rate limit is an error with its own message', () async {
       final recorder = _Recorder(() async => HttpReply(429, '{}'));

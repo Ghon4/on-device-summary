@@ -10,7 +10,10 @@ class SummaryIdle extends SummaryState {
 }
 
 class SummaryLoading extends SummaryState {
-  const SummaryLoading();
+  const SummaryLoading({this.retrying = false});
+
+  /// True while an overloaded cloud call waits for its one retry.
+  final bool retrying;
 }
 
 class SummarySuccess extends SummaryState {

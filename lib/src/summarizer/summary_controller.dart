@@ -38,7 +38,14 @@ class SummaryController extends Notifier<SummaryState> {
       if (summarizer == null) {
         next = const SummaryUnavailable(unavailableMessage);
       } else {
-        next = SummarySuccess(await summarizer.summarize(input));
+        next = SummarySuccess(
+          await summarizer.summarize(
+            input,
+            onRetrying: () {
+              if (ref.mounted) state = const SummaryLoading(retrying: true);
+            },
+          ),
+        );
       }
     } on SummarizerUnavailableException catch (e) {
       next = SummaryUnavailable(e.message);

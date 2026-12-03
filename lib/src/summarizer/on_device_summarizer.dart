@@ -21,7 +21,10 @@ class OnDeviceSummarizer implements Summarizer {
   final MethodChannel _channel;
 
   @override
-  Future<SummaryResult> summarize(String text) async {
+  Future<SummaryResult> summarize(
+    String text, {
+    void Function()? onRetrying,
+  }) async {
     final Object? reply;
     try {
       reply = await _channel.invokeMethod<Object?>('summarize', {'text': text});

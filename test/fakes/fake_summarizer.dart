@@ -13,7 +13,7 @@ class FakeSummarizer implements Summarizer {
   final List<String> inputs = [];
 
   @override
-  Future<SummaryResult> summarize(String text) {
+  Future<SummaryResult> summarize(String text, {void Function()? onRetrying}) {
     callCount++;
     inputs.add(text);
     final handler = _onSummarize;

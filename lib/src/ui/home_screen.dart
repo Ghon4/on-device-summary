@@ -422,7 +422,7 @@ class _SummaryArea extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     return switch (state) {
       SummaryIdle() => const SizedBox.shrink(),
-      SummaryLoading() => const _LoadingCard(),
+      SummaryLoading(:final retrying) => _LoadingCard(retrying: retrying),
       SummarySuccess(:final result) => _CardEntrance(
         key: const ValueKey('success'),
         child: _ResultCard(result: result),
@@ -455,7 +455,9 @@ class _SummaryArea extends ConsumerWidget {
 }
 
 class _LoadingCard extends StatelessWidget {
-  const _LoadingCard();
+  const _LoadingCard({this.retrying = false});
+
+  final bool retrying;
 
   @override
   Widget build(BuildContext context) {
@@ -481,6 +483,15 @@ class _LoadingCard extends StatelessWidget {
                 backgroundColor: scheme.surfaceContainerHighest,
               ),
             ),
+            if (retrying) ...[
+              const SizedBox(height: 12),
+              Text(
+                'Retrying',
+                key: const Key('retrying-note'),
+                style: Theme.of(context).textTheme.bodyMedium
+                    ?.copyWith(color: scheme.onSurface, height: 1.35),
+              ),
+            ],
           ],
         ),
       ),

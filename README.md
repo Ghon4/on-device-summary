@@ -121,6 +121,7 @@ Cloud fallback (Gemini free tier):
 - Works on any phone with a connection, with a larger model and longer input.
 - The text is sent to Google. On the free tier, Google may use the content to improve its products, so do not paste anything private. That is why the path is opt-in and off by default.
 - Free-tier request limits apply, and it needs a connection.
+- An overloaded reply (HTTP 503) is tried once more after about 3 seconds. The loading card says Retrying during that wait. If the second try also fails, the error card offers a manual Retry, and that tap runs the same two tries again. Other errors are not retried.
 - The key is compiled into the build and can be extracted from a shipped app. That is fine for a personal demo, not for a public app. A real product would put a small server in front of it.
 
 ## Known limits
@@ -139,7 +140,7 @@ The screen follows the phone's light or dark theme.
 
 - Idle: a text box with the hint "Paste a note to summarize", and a Summarize button that stays disabled until there is text. The status at the top names where a summary would run. Under it, the cloud fallback row reads "Off: text never leaves this phone. On: text is sent to Google's Gemini API."
 - Download: when the model is not on the phone yet, a card between the status and the cloud row. It offers the download, says so when the phone is offline, shows progress while downloading (Summarize is disabled), confirms when done, and shows an error with Retry if the download fails.
-- Loading: a card labeled "Summarizing" with a progress bar.
+- Loading: a card labeled "Summarizing" with a progress bar. While an overloaded cloud call waits for its one retry, the card also says "Retrying".
 - Result: a card with the summary and a category chip. The card fades and slides in. Tapping Summarize also gives a short haptic tap.
 - Error: the same card treatment, with the message and a Retry button that runs the same text again.
 - Unavailable: the same card treatment, with the message and no Retry, when no path can run. Nothing is called.

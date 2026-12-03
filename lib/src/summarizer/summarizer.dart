@@ -2,7 +2,9 @@ import '../domain/summary_result.dart';
 
 /// Summarizes text and files it under one category.
 abstract interface class Summarizer {
-  Future<SummaryResult> summarize(String text);
+  /// [onRetrying] runs once, before a single retry of an overloaded cloud
+  /// call. Other summarizers ignore it.
+  Future<SummaryResult> summarize(String text, {void Function()? onRetrying});
 }
 
 /// The summarizer ran and failed. The screen shows [message] and offers a

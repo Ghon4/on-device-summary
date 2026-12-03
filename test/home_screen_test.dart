@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -7,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ondevice_ai/src/domain/note_category.dart';
 import 'package:ondevice_ai/src/domain/summary_result.dart';
 import 'package:ondevice_ai/src/providers.dart';
+import 'package:ondevice_ai/src/summarizer/cloud_summarizer.dart';
 import 'package:ondevice_ai/src/summarizer/summarizer.dart';
 import 'package:ondevice_ai/src/ui/home_screen.dart';
 
@@ -426,4 +428,128 @@ void main() {
     expect(calls.single.arguments, 'HapticFeedbackType.lightImpact');
     await _drainMotion(tester);
   });
+
+  testWidgets('shows a Retrying note between a 503 and the next attempt', (
+    tester,
+  ) async {
+    var calls = 0;
+    final second = Completer<HttpReply>();
+    final cloud = CloudSummarizer(
+      apiKey: 'test-key-not-real',
+      post: (url, headers, body) {
+        calls++;
+        if (calls == 1) {
+          return Future.value(const HttpReply(503, 'unavailable'));
+        }
+        return second.future;
+      },
+    );
+    await _pumpCloud(tester, cloud);
+
+    await _enterAndSummarize(tester, 'a note');
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.text('Retrying'), findsOneWidget);
+    expect(find.text('Summarizing'), findsOneWidget);
+    expect(calls, 1);
+
+    second.complete(
+      HttpReply(200, _geminiBody('{"summary":"Ship it.","category":"work"}')),
+    );
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pump();
+
+    expect(find.text('Retrying'), findsNothing);
+    expect(find.byKey(const Key('result-card')), findsOneWidget);
+    expect(find.text('Ship it.'), findsOneWidget);
+    expect(calls, 2);
+    await _drainMotion(tester);
+  });
+
+  testWidgets('a second 503 shows the error card after exactly two calls', (
+    tester,
+  ) async {
+    var calls = 0;
+    final cloud = CloudSummarizer(
+      apiKey: 'test-key-not-real',
+      post: (url, headers, body) async {
+        calls++;
+        return const HttpReply(503, 'unavailable');
+      },
+    );
+    await _pumpCloud(tester, cloud);
+
+    await _enterAndSummarize(tester, 'a note');
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pump();
+
+    expect(find.byKey(const Key('error-card')), findsOneWidget);
+    expect(find.byKey(const Key('retry-button')), findsOneWidget);
+    expect(find.textContaining('503'), findsOneWidget);
+    expect(calls, 2);
+
+    await tester.tap(find.byKey(const Key('retry-button')));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pump();
+
+    expect(find.byKey(const Key('error-card')), findsOneWidget);
+    expect(calls, 4);
+    await _drainMotion(tester);
+  });
+
+  testWidgets('a 429 or a 400 shows the error card after exactly one call', (
+    tester,
+  ) async {
+    for (final status in [429, 400]) {
+      var calls = 0;
+      final cloud = CloudSummarizer(
+        apiKey: 'test-key-not-real',
+        post: (url, headers, body) async {
+          calls++;
+          return HttpReply(status, '{}');
+        },
+      );
+      await _pumpCloud(tester, cloud);
+
+      await _enterAndSummarize(tester, 'a note');
+      await tester.pump();
+      await tester.pump();
+      await tester.pump();
+
+      expect(find.byKey(const Key('error-card')), findsOneWidget);
+      expect(find.byKey(const Key('retry-button')), findsOneWidget);
+      expect(find.text('Retrying'), findsNothing);
+      expect(calls, 1, reason: 'status $status');
+      await _drainMotion(tester);
+    }
+  });
+}
+
+String _geminiBody(String modelText) =>
+    '{"candidates":[{"content":{"parts":[{"text":${jsonEncode(modelText)}}]}}]}';
+
+Future<void> _pumpCloud(WidgetTester tester, CloudSummarizer cloud) async {
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: [
+        deviceCapabilityProvider.overrideWithValue(
+          FakeDeviceCapability(onDeviceSupported: false),
+        ),
+        onDeviceSummarizerProvider.overrideWithValue(
+          FakeSummarizer(onSummarize: (_) async => _ok),
+        ),
+        cloudSummarizerProvider.overrideWithValue(cloud),
+      ],
+      child: const MaterialApp(home: HomeScreen()),
+    ),
+  );
+  await tester.pump();
+  final cloudSwitch = tester.widget<Switch>(find.byType(Switch));
+  if (!cloudSwitch.value) {
+    await tester.tap(find.byType(Switch));
+    await tester.pump();
+  }
 }
