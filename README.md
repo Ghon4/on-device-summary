@@ -105,7 +105,7 @@ Use a phone where the status reads `On this phone` while online.
 
 If step 1 shows a "Download the on-device model" card instead, tap Download with a connection and wait until the status reads `On this phone`. If step 4 shows `Not available on this device`, this phone has no on-device model to offer.
 
-For a 60-second recording of this check, see [docs/demo.md](docs/demo.md).
+The 60-second script is [docs/demo.md](docs/demo.md), written as the cloud take. For this check, use the same script. Only the banner text differs: `On this phone` instead of `Cloud fallback`.
 
 ## Tradeoffs
 
@@ -121,7 +121,7 @@ Cloud fallback (Gemini free tier):
 - Works on any phone with a connection, with a larger model and longer input.
 - The text is sent to Google. On the free tier, Google may use the content to improve its products, so do not paste anything private. That is why the path is opt-in and off by default.
 - Free-tier request limits apply, and it needs a connection.
-- An overloaded reply (HTTP 503) is tried once more after about 3 seconds. The loading card says Retrying during that wait. If the second try also fails, the error card offers a manual Retry, and that tap runs the same two tries again. Other errors are not retried.
+- An overloaded reply (HTTP 503) is tried once more after about 3 seconds. The loading card says Retrying during that wait. If the second try also fails, the error card offers a manual Retry, and that tap runs the same two tries again. Other errors are not retried. The cloud-take script and the emulator screenshots, including that overload, are in [docs/demo.md](docs/demo.md).
 - The key is compiled into the build and can be extracted from a shipped app. That is fine for a personal demo, not for a public app. A real product would put a small server in front of it.
 
 ## Known limits

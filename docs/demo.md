@@ -1,41 +1,52 @@
-# 60-second demo: airplane mode
+# 60-second demo: cloud take
 
-One continuous screen recording, no editing, one take. The point is to show that the on-device path summarizes and categorizes with no network at all.
+One continuous screen recording, no editing, one take. The device has no on-device model, the cloud switch is on, and the summary comes back from Gemini.
 
 ## Before you record
 
-- [ ] Phone has Gemini Nano and the app is installed with `flutter run -d <device-id> --release` (or a debug build).
-- [ ] While online, open the app once. The status reads `On this phone`. On a first run the phone may show a "Download the on-device model" card instead. Tap Download, stay connected, and wait for the status to flip to `On this phone`. This is a large one-time download, so do it well before the take and not on camera.
-- [ ] Cloud fallback switch is off.
-- [ ] Do not build with the key file. The cloud path is not part of this demo.
-- [ ] Prepare a paragraph of 4 to 6 sentences on the phone's clipboard. Use plain, non-private text, for example a short work update.
-- [ ] Notifications off (Do Not Disturb) so nothing covers the screen.
-- [ ] Close the app from the recent apps list.
-- [ ] Start the phone's screen recorder.
+Run one live Summarize. Record only if that run returns a summary and a category. If it comes back overloaded, stop. Do not record a 503, and do not try again in the same sitting. Every failed call still spends free-tier quota.
+
+- [ ] The app was started with `--dart-define-from-file=config/gemini.local.json`, and the banner reads `Cloud fallback`.
+- [ ] A short work note, nothing private, is on the clipboard. Four to six plain sentences is enough.
+- [ ] Notifications are off, so nothing covers the screen.
+- [ ] The one live Summarize already returned a summary.
 
 ## Take (about 60 seconds)
 
-| Time | Do | Say or show |
+Cold open on the home screen. The banner is already `Cloud fallback`.
+
+![Cloud fallback banner](demo/cloud-fallback-banner.png)
+
+| Time | Do | Say |
 | --- | --- | --- |
-| 0:00 | Swipe down the quick settings. Turn airplane mode on. Leave the panel open for a moment. | Airplane icon on, no Wi-Fi, no mobile data. |
-| 0:08 | Open the app. | Fresh start. |
-| 0:12 | Point at the status and hold on it for a few seconds. | `On this phone`, and the line under it. This is where the summary runs. |
-| 0:20 | Point at the Cloud fallback switch. | It is off. Text never leaves this phone. |
-| 0:25 | Tap the text box and paste. | The text is on screen. |
-| 0:35 | Tap Summarize. | A progress bar shows. |
-| 0:40 | Wait for the card. Hold on it. | A summary and a category chip. The card fades in. |
-| 0:50 | Swipe down the status bar once more. | Still in airplane mode. |
-| 0:55 | Stop the recording. | Done. |
+| 0:00 | Hold on the banner. | "Cloud fallback. This note is sent to Google's Gemini API." |
+| 0:10 | Tap the text box and paste. | "A short work note. Nothing private." |
+| 0:20 | Tap Summarize. | "One tap." |
+| 0:28 | Hold on the result card. | "A one-line summary, and a category." |
+| 0:42 | Turn the cloud switch off. Hold while the banner flips. | "Switch it off. Not available on this device. Nothing is sent." |
+| 0:52 | Leave the banner up. | "On a Pixel 8, a Galaxy S24, or newer, the same flow runs on the phone. No key, and no network." |
+| 0:60 | Stop the recording. | |
 
-## If it goes wrong
+The privacy beat looks like this. The banner has flipped to `Not available on this device`, and the switch is off. The error card under the note is the overload from the shot below, still on screen.
 
-Do not edit or splice. Stop and record again from the top.
+![Cloud switch off](demo/cloud-switch-off.png)
 
-- Status says `Model not downloaded yet` or `Downloading the model`: the model is not on the phone yet. Turn airplane mode off, finish the download from the card, and check that the status reads `On this phone` before re-recording.
-- Status says `Not available on this device`: this phone has no on-device model to offer. Use a different phone.
-- An error with Retry: a 503 retries once on its own. If the card is still there, tap Retry once on camera if it is a one-off. If it repeats, stop and record again.
+## Same script, on device
 
-## After
+The identical script is the on-device take later. The lines do not change. The only difference is the banner text: `On this phone` instead of `Cloud fallback`.
 
-- [ ] Watch the file once. Airplane mode, the status, the switch and the result must all be visible.
-- [ ] Turn airplane mode off.
+## What an overload looks like
+
+An overloaded reply (HTTP 503) is tried once more on its own. During that wait the loading card says `Retrying`. This still is the screen after that retry also failed: the error names status 503, and Retry is there for a later tap. It is the overload behavior, kept on purpose.
+
+![Overloaded cloud summary](demo/cloud-summarize-503.png)
+
+## Unsupported
+
+With the switch off and no on-device model, the banner stays `Not available on this device` and Summarize cannot run. Nothing is sent.
+
+![Emulator, cloud switch off](demo/emulator-unavailable.png)
+
+## After one green run
+
+The result-card still is not in this folder yet. After a single live Summarize returns a summary, add that screenshot, commit it on its own, and then record. Record only if that run returned a summary.
