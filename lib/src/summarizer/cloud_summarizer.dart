@@ -7,7 +7,7 @@ import '../domain/summary_result.dart';
 import 'summarizer.dart';
 
 /// Gemini model used by the cloud fallback. Change it here only.
-const geminiModel = 'gemini-3.8-flash';
+const geminiModel = 'gemini-3.6-flash';
 
 /// Wait before the single retry of an overloaded (HTTP 503) reply.
 const cloudRetryDelay = Duration(seconds: 3);
