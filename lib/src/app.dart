@@ -9,6 +9,7 @@ class OnDeviceApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'On-device summary',
+      debugShowCheckedModeBanner: false,
       theme: _theme(Brightness.light),
       darkTheme: _theme(Brightness.dark),
       themeMode: ThemeMode.system,
