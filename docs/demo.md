@@ -49,4 +49,6 @@ With the switch off and no on-device model, the banner stays `Not available on t
 
 ## After one green run
 
-The result-card still is not in this folder yet. After a single live Summarize returns a summary, add that screenshot, commit it on its own, and then record. Record only if that run returned a summary.
+![Cloud result card](demo/cloud-result-card.png)
+
+The first live Summarize on the emulator: a one-line summary and a `work` chip.
