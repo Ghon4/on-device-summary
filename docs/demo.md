@@ -11,7 +11,7 @@ Run one live Summarize. Record only if that run returns a summary and a category
 - [ ] Notifications are off, so nothing covers the screen.
 - [ ] The one live Summarize already returned a summary.
 
-## Take (about 60 seconds)
+## Take (about 55 seconds)
 
 Cold open on the home screen. The banner is already `Cloud fallback`.
 
@@ -19,13 +19,11 @@ Cold open on the home screen. The banner is already `Cloud fallback`.
 
 | Time | Do | Say |
 | --- | --- | --- |
-| 0:00 | Hold on the banner. | "Cloud fallback. This note is sent to Google's Gemini API." |
-| 0:10 | Tap the text box and paste. | "A short work note. Nothing private." |
-| 0:20 | Tap Summarize. | "One tap." |
-| 0:28 | Hold on the result card. | "A one-line summary, and a category." |
-| 0:42 | Turn the cloud switch off. Hold while the banner flips. | "Switch it off. Not available on this device. Nothing is sent." |
-| 0:52 | Leave the banner up. | "On a Pixel 8, a Galaxy S24, or newer, the same flow runs on the phone. No key, and no network." |
-| 0:60 | Stop the recording. | |
+| 0:00 | Hold on the banner and the filled note. | "Cloud fallback. This note is sent to Google's Gemini API." |
+| 0:08 | Tap Summarize. | "One tap." |
+| 0:12 | Hold on the result card. | "A one-line summary, and a category." |
+| 0:38 | Turn the cloud switch off. Hold while the banner flips to Not available on this device. | "Switch it off. Not available on this device. Nothing is sent." |
+| 0:55 | End on that banner. | "On a Pixel 8, a Galaxy S24, or newer, the same flow runs on the phone. No key, and no network." |
 
 The privacy beat looks like this. The banner has flipped to `Not available on this device`, and the switch is off. The error card under the note is the overload from the shot below, still on screen.
 
