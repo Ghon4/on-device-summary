@@ -1,6 +1,16 @@
 # On-device summary
 
+[![tests](https://github.com/Ghon4/on-device-summary/actions/workflows/tests.yml/badge.svg)](https://github.com/Ghon4/on-device-summary/actions/workflows/tests.yml)
+
+Write-up: https://ghon4.github.io/ai-projects/work/on-device-summary/
+
 Paste a note, get a one-line summary and a category (work, personal, idea or other). On a supported Android phone this runs on the phone itself, with no network, so it works in airplane mode. A cloud fallback exists, but it is off by default and only runs if you turn it on.
+
+## Demo
+
+![Cloud fallback on an emulator: a note is pasted, one tap summarizes it, and the switch is turned off](docs/demo.gif)
+
+The cloud path on an emulator, one take: the banner says `Cloud fallback`, one tap gives a summary and a category, and switching it off turns the banner to `Not available on this device` and sends nothing. The full-speed take is on the write-up page.
 
 ## How it decides
 
@@ -44,6 +54,10 @@ flowchart TD
   cloud --> http[HTTP POST to Gemini API]
   ctrl -->|path is unsupported| blocked
 ```
+
+![Container view: the home screen and summary controller call a capability service, which picks the on-device path through the ondevice_ai/genai platform channel to GenAiChannel.kt and Gemini Nano on AICore, or the cloud summarizer, which posts to the Gemini API](docs/architecture.png)
+
+Container view. Solid lines are in-process calls; the dashed blue line is the cloud path, taken only when the switch is on and the model is not available.
 
 - `lib/src/capability` asks the platform for the model status (available, downloadable, downloading or unavailable), starts the download, and keeps the status fresh while a download runs.
 - `lib/src/summarizer` holds the two summarizers and the controller that runs one summary at a time.
